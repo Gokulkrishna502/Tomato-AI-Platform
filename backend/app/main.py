@@ -1,32 +1,28 @@
 
 import os
 import uuid
+import traceback
+from io import BytesIO
+
 import numpy as np
 import onnxruntime as ort
 
-from io import BytesIO
-from PIL import Image
-
-from fastapi import FastAPI, File, UploadFile, HTTPException
+from PIL import Image, UnidentifiedImageError
+from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.database import get_supabase_client
 
 
-# --------------------------------
-# 1. CREATE FASTAPI APPLICATION
-# --------------------------------
+# ==================================================
+# APPLICATION CONFIGURATION
+# ==================================================
 
 app = FastAPI(
-    title="Tomato AI Platform",
-    description="AI-powered Tomato Disease Detection API",
+    title="Tomato AI Disease Detection Platform",
+    description="AI-powered tomato leaf disease detection",
     version="1.0.0"
 )
-
-
-# --------------------------------
-# 2. CORS CONFIGURATION
-# --------------------------------
 
 app.add_middleware(
     CORSMiddleware,
@@ -36,19 +32,21 @@ app.add_middleware(
         "http://localhost:5175",
         "http://127.0.0.1:5173",
         "http://127.0.0.1:5174",
-        "http://127.0.0.1:5175",
+        "http://127.0.0.1:5175"
     ],
     allow_credentials=True,
     allow_methods=["*"],
-    allow_headers=["*"],
+    allow_headers=["*"]
 )
 
 
-# --------------------------------
-# 3. LOAD AI MODEL
-# --------------------------------
+# ==================================================
+# MODEL CONFIGURATION
+# ==================================================
 
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BASE_DIR = os.path.dirname(
+    os.path.dirname(os.path.abspath(__file__))
+)
 
 MODEL_PATH = os.path.join(
     BASE_DIR,
@@ -65,99 +63,122 @@ CLASS_NAMES = [
     "Tomato__Target_Spot",
     "Tomato__Tomato_YellowLeaf__Curl_Virus",
     "Tomato__Tomato_mosaic_virus",
-    "Tomato_healthy",
+    "Tomato_healthy"
 ]
 
-if not os.path.exists(MODEL_PATH):
-    raise FileNotFoundError(
-        f"AI model not found: {MODEL_PATH}"
+BUCKET_NAME = "tomato-images"
+MAX_FILE_SIZE = 5 * 1024 * 1024
+
+ALLOWED_TYPES = [
+    "image/jpeg",
+    "image/png",
+    "image/webp"
+]
+
+
+# ==================================================
+# LOAD AI MODEL
+# ==================================================
+
+try:
+    session = ort.InferenceSession(
+        MODEL_PATH,
+        providers=["CPUExecutionProvider"]
     )
 
-session = ort.InferenceSession(
-    MODEL_PATH,
-    providers=["CPUExecutionProvider"]
-)
+    input_name = session.get_inputs()[0].name
 
-input_name = session.get_inputs()[0].name
+    print("Tomato AI model loaded successfully!")
 
-print("Tomato AI model loaded successfully!")
+except Exception as error:
+    session = None
+    input_name = None
+
+    print("MODEL LOADING ERROR:", error)
 
 
-# --------------------------------
-# 4. IMAGE PREPROCESSING
-# --------------------------------
+# ==================================================
+# SUPABASE CLIENT
+# ==================================================
+
+def get_database():
+
+    try:
+        client = get_supabase_client()
+
+        if client is None:
+            raise RuntimeError("Supabase client is unavailable")
+
+        return client
+
+    except Exception as error:
+
+        print("SUPABASE CONNECTION ERROR:")
+        traceback.print_exc()
+
+        raise HTTPException(
+            status_code=503,
+            detail="Supabase database connection failed."
+        )
+
+
+# ==================================================
+# IMAGE PROCESSING
+# ==================================================
 
 async def read_image(file: UploadFile):
 
-    allowed_types = [
-        "image/jpeg",
-        "image/png",
-        "image/webp"
-    ]
+    if file.content_type not in ALLOWED_TYPES:
 
-    if file.content_type not in allowed_types:
         raise HTTPException(
             status_code=400,
-            detail="Only JPG, PNG and WEBP images are allowed."
+            detail="Only JPEG, PNG and WEBP images are supported."
         )
 
     contents = await file.read()
 
-    if len(contents) > 5 * 1024 * 1024:
+    if not contents:
+
         raise HTTPException(
             status_code=400,
-            detail="Image size must be below 5 MB."
+            detail="Uploaded image is empty."
+        )
+
+    if len(contents) > MAX_FILE_SIZE:
+
+        raise HTTPException(
+            status_code=400,
+            detail="Image size must be less than 5 MB."
         )
 
     try:
+
         image = Image.open(BytesIO(contents))
         image = image.convert("RGB")
         image = image.resize((224, 224))
 
         return image
 
-    except Exception:
+    except (UnidentifiedImageError, OSError):
+
         raise HTTPException(
             status_code=400,
             detail="Invalid image file."
         )
 
 
-# --------------------------------
-# 5. HOME ROUTE
-# --------------------------------
+# ==================================================
+# AI PREDICTION
+# ==================================================
 
-@app.get("/")
-def home():
+def predict_disease(image):
 
-    return {
-        "success": True,
-        "message": "Welcome to Tomato AI Platform API"
-    }
+    if session is None:
 
-
-# --------------------------------
-# 6. HEALTH CHECK
-# --------------------------------
-
-@app.get("/health")
-def health():
-
-    return {
-        "success": True,
-        "status": "Backend is running",
-        "model_loaded": session is not None
-    }
-
-
-# --------------------------------
-# 7. TOMATO DISEASE PREDICTION
-# --------------------------------
-
-@app.post("/api/predict")
-async def predict_disease(file: UploadFile = File(...)):
-
-    image = await read_image(file)
+        raise HTTPException(
+            status_code=503,
+            detail="AI model is not loaded."
+        )
 
     image_array = np.asarray(
         image,
@@ -182,54 +203,242 @@ async def predict_disease(file: UploadFile = File(...)):
         predictions[0][predicted_index] * 100
     )
 
-    predicted_disease = CLASS_NAMES[predicted_index]
+    disease = CLASS_NAMES[predicted_index]
+
+    return disease, round(confidence, 2)
+
+
+# ==================================================
+# HOME
+# ==================================================
+
+@app.get("/")
+def home():
 
     return {
         "success": True,
-        "disease": predicted_disease,
-        "confidence": round(confidence, 2),
-        "message": "Tomato disease prediction completed."
+        "message": "Tomato AI Platform is running."
     }
 
 
-# --------------------------------
-# 8. UPLOAD IMAGE TO SUPABASE
-# --------------------------------
+# ==================================================
+# HEALTH CHECK
+# ==================================================
 
-@app.post("/api/upload-image")
-async def upload_image(file: UploadFile = File(...)):
+@app.get("/health")
+def health():
 
-    image = await read_image(file)
+    return {
+        "success": True,
+        "status": "Backend is running",
+        "model_loaded": session is not None
+    }
+
+
+# ==================================================
+# SUPABASE CONNECTION TEST
+# ==================================================
+
+@app.get("/api/database-test")
+def database_test():
 
     try:
-        image_buffer = BytesIO()
-        image.save(image_buffer, format="PNG")
 
-        image_bytes = image_buffer.getvalue()
+        supabase = get_database()
 
-        filename = f"{uuid.uuid4()}.png"
-
-        supabase = get_supabase_client()
-
-        supabase.storage.from_("tomato-images").upload(
-            filename,
-            image_bytes,
-            {
-                "content-type": "image/png"
-            }
+        response = (
+            supabase
+            .table("predictions")
+            .select("id")
+            .limit(1)
+            .execute()
         )
 
         return {
             "success": True,
-            "filename": filename,
-            "message": "Image uploaded successfully."
+            "message": "Supabase database connection successful.",
+            "table_accessible": True,
+            "rows_found": len(response.data)
         }
 
     except HTTPException:
         raise
 
     except Exception as error:
+
+        print("DATABASE TEST ERROR:")
+        traceback.print_exc()
+
         raise HTTPException(
             status_code=500,
-            detail=f"Image upload failed: {str(error)}"
+            detail="Database test failed. Check backend terminal."
+        )
+
+
+# ==================================================
+# PREDICT AND SAVE HISTORY
+# ==================================================
+
+@app.post("/api/predict")
+async def predict(file: UploadFile = File(...)):
+
+    image = await read_image(file)
+
+    disease, confidence = predict_disease(image)
+
+    history_saved = False
+
+    history_message = (
+        "Prediction completed, but history could not be saved."
+    )
+
+    try:
+
+        supabase = get_supabase_client()
+
+        if supabase is None:
+            raise RuntimeError("Supabase client is unavailable")
+
+        response = (
+            supabase
+            .table("predictions")
+            .insert({
+                "disease": disease,
+                "confidence": confidence,
+                "image_url": None
+            })
+            .execute()
+        )
+
+        if response.data:
+
+            history_saved = True
+
+            history_message = (
+                "Prediction saved successfully."
+            )
+
+        else:
+
+            print("SUPABASE INSERT RETURNED NO DATA")
+
+    except Exception as error:
+
+        print("\n================================")
+        print("SUPABASE PREDICTION SAVE ERROR")
+        print("================================")
+
+        traceback.print_exc()
+
+        history_message = (
+            "Prediction completed, but database save failed. "
+            "Check backend terminal."
+        )
+
+    return {
+        "success": True,
+        "disease": disease,
+        "confidence": confidence,
+        "message": "Tomato disease prediction completed.",
+        "history_saved": history_saved,
+        "history_message": history_message
+    }
+
+
+# ==================================================
+# UPLOAD IMAGE TO SUPABASE STORAGE
+# ==================================================
+
+@app.post("/api/upload-image")
+async def upload_image(file: UploadFile = File(...)):
+
+    image = await read_image(file)
+
+    image_buffer = BytesIO()
+
+    image.save(
+        image_buffer,
+        format="PNG"
+    )
+
+    image_bytes = image_buffer.getvalue()
+
+    file_name = f"{uuid.uuid4()}.png"
+
+    try:
+
+        supabase = get_database()
+
+        supabase.storage.from_(BUCKET_NAME).upload(
+            file_name,
+            image_bytes,
+            {
+                "content-type": "image/png",
+                "upsert": "false"
+            }
+        )
+
+        image_url = (
+            supabase.storage
+            .from_(BUCKET_NAME)
+            .get_public_url(file_name)
+        )
+
+        return {
+            "success": True,
+            "message": "Image uploaded successfully.",
+            "image_url": image_url
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception:
+
+        print("IMAGE UPLOAD ERROR:")
+        traceback.print_exc()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Image upload failed."
+        )
+
+
+# ==================================================
+# GET PREDICTION HISTORY
+# ==================================================
+
+@app.get("/api/history")
+def get_prediction_history():
+
+    try:
+
+        supabase = get_database()
+
+        response = (
+            supabase
+            .table("predictions")
+            .select("*")
+            .order("created_at", desc=True)
+            .limit(50)
+            .execute()
+        )
+
+        return {
+            "success": True,
+            "total": len(response.data),
+            "history": response.data
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception:
+
+        print("HISTORY RETRIEVAL ERROR:")
+        traceback.print_exc()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to retrieve prediction history."
         )
