@@ -1,0 +1,315 @@
+# TOMATO AI DISEASE DETECTION PLATFORM
+
+## PROJECT REPORT
+
+**Submitted by:**  
+[Your Name]  
+[Register Number]
+
+**Department:** Electronics and Communication Engineering
+
+**Institution:** [College Name]
+
+**Academic Year:** 2026–2027
+
+---
+
+# ABSTRACT
+
+Tomato plants are affected by various diseases that can reduce crop quality and agricultural productivity. Early identification of these diseases helps farmers take appropriate preventive measures.
+
+The Tomato AI Disease Detection Platform is a web-based application developed to identify tomato leaf diseases using an artificial intelligence model. Users can upload an image of a tomato leaf through the web interface. The backend processes the image and uses an ONNX machine learning model to generate a disease prediction and confidence score.
+
+The application is developed using React and Vite for the frontend, Python and FastAPI for the backend, ONNX Runtime for model inference, and Supabase PostgreSQL for storing prediction history.
+
+The system also provides basic disease descriptions, symptoms, prevention information, and previous prediction records. It is intended as an initial screening and educational support tool rather than a replacement for expert agricultural diagnosis.
+
+# CHAPTER 1: INTRODUCTION
+
+## 1.1 Introduction
+
+Agriculture plays an important role in the economy. Tomato is one of the widely cultivated crops and is affected by several plant diseases.
+
+Traditional disease identification generally requires visual inspection and agricultural knowledge. This process may take time and can sometimes lead to incorrect identification.
+
+Artificial intelligence and image processing provide an opportunity to support faster identification of plant diseases.
+
+The Tomato AI Disease Detection Platform allows users to upload tomato leaf images and receive an automated prediction through a web application.
+
+## 1.2 Problem Statement
+
+Tomato diseases can affect plant growth and crop production. Identifying diseases at an early stage is important, but manual identification may require experience and time.
+
+Therefore, a simple digital platform is developed to assist users in identifying possible tomato leaf diseases using image-based AI prediction.
+
+## 1.3 Objectives
+
+- Develop a user-friendly web application.
+- Allow users to upload tomato leaf images.
+- Integrate an ONNX-based AI model.
+- Generate disease predictions and confidence scores.
+- Display basic disease information.
+- Store prediction records in a database.
+- Provide access to previous prediction history.
+
+# CHAPTER 2: EXISTING AND PROPOSED SYSTEM
+
+## 2.1 Existing System
+
+In traditional methods, tomato diseases are identified through manual observation and consultation with agricultural experts.
+
+Limitations include:
+
+- Manual inspection takes time.
+- Identification depends on experience.
+- Early symptoms may be difficult to recognize.
+- Maintaining previous inspection records can be difficult.
+
+## 2.2 Proposed System
+
+The proposed platform uses an AI model to process uploaded tomato leaf images and generate predictions.
+
+The application provides:
+
+- Image upload functionality.
+- AI-based disease prediction.
+- Confidence score display.
+- Disease descriptions and prevention information.
+- Prediction history storage.
+
+## 2.3 Advantages
+
+- Simple web-based interface.
+- Automated image-based screening.
+- Centralized prediction history.
+- Easy access through a browser.
+- Integration of frontend, backend and database technologies.
+
+# CHAPTER 3: TECHNOLOGIES USED
+
+| Technology | Purpose |
+|---|---|
+| HTML | Web page structure |
+| CSS | Interface styling |
+| JavaScript | Frontend functionality |
+| React | Frontend development |
+| Vite | Frontend development server |
+| Python | Backend programming |
+| FastAPI | REST API development |
+| ONNX Runtime | AI model inference |
+| Supabase | Database and storage of prediction records |
+| PostgreSQL | Relational database |
+| Visual Studio Code | Development environment |
+
+# CHAPTER 4: SYSTEM ARCHITECTURE
+
+## 4.1 Architecture Description
+
+The system consists of three major parts:
+
+1. Frontend – accepts the tomato leaf image and displays the prediction.
+2. Backend – receives the image, processes it and runs the AI model.
+3. Database – stores prediction details and retrieves previous records.
+
+## 4.2 System Workflow
+
+1. The user opens the web application.
+2. The user selects a tomato leaf image.
+3. The frontend sends the image to the FastAPI backend.
+4. The backend preprocesses the image.
+5. The ONNX model generates an inference output.
+6. The backend returns the predicted disease and confidence score.
+7. Disease information is displayed on the frontend.
+8. Prediction details are saved in Supabase.
+9. The user can view previous prediction records.
+
+## 4.3 Architecture Diagram
+
+User  
+↓  
+React + Vite Frontend  
+↓  
+FastAPI Backend  
+↓  
+Image Preprocessing  
+↓  
+ONNX Runtime Model  
+↓  
+Disease Prediction  
+↓  
+Supabase PostgreSQL Database  
+↓  
+Prediction Result and History Display
+
+# CHAPTER 5: IMPLEMENTATION
+
+## 5.1 Frontend Development
+
+The frontend is developed using React and Vite.
+
+It provides an interface for:
+- Displaying the application dashboard.
+- Uploading tomato leaf images.
+- Displaying prediction results.
+- Showing disease descriptions and prevention information.
+- Viewing prediction history.
+
+## 5.2 Backend Development
+
+The backend is developed using Python and FastAPI.
+
+It handles image upload requests, image preprocessing, model inference, database operations and API responses.
+
+The backend provides API endpoints including:
+
+- `/` – application status.
+- `/health` – health check.
+- `/api/predict` – disease prediction.
+- `/api/history` – retrieve prediction history.
+- `/api/database-test` – database connection test.
+- `/api/upload-image` – image upload endpoint.
+
+## 5.3 AI Model Integration
+
+The project integrates an ONNX model using ONNX Runtime.
+
+The uploaded image is converted into RGB format and resized to 224 × 224 pixels before model inference.
+
+The application is configured with ten tomato disease and healthy-leaf classes:
+
+1. Bacterial Spot
+2. Early Blight
+3. Late Blight
+4. Leaf Mold
+5. Septoria Leaf Spot
+6. Spider Mites
+7. Target Spot
+8. Tomato Yellow Leaf Curl Virus
+9. Tomato Mosaic Virus
+10. Healthy
+
+The model output is used to generate a predicted class and displayed confidence score.
+
+The displayed confidence is an inference result and should not be interpreted as independently measured model accuracy.
+
+## 5.4 Database Integration
+
+Supabase PostgreSQL is used to store prediction history.
+
+The predictions table contains:
+
+- ID
+- Disease
+- Confidence
+- Image URL
+- Created timestamp
+
+The application retrieves stored prediction records through the backend API.
+
+# CHAPTER 6: RESULTS AND OUTPUT
+
+## 6.1 Dashboard
+
+The dashboard provides the main interface for accessing the application.
+
+**Insert Screenshot 01 – Dashboard**
+
+## 6.2 Image Upload
+
+The user can select and upload a tomato leaf image for analysis.
+
+**Insert Screenshot 02 – Image Upload**
+
+## 6.3 Prediction Result
+
+After image processing, the application displays the predicted disease and confidence score.
+
+During testing, the application successfully returned a Late Blight prediction with a displayed confidence score of approximately 20.51%.
+
+This is an observed test output, not a verified accuracy measurement.
+
+**Insert Screenshot 03 – Prediction Result**
+
+## 6.4 Disease Information
+
+The application displays basic information about the predicted disease, including its description, symptoms and prevention suggestions.
+
+**Insert Screenshot 04 – Disease Information**
+
+## 6.5 API Documentation
+
+FastAPI provides interactive API documentation through Swagger UI.
+
+**Insert Screenshot 05 – API Documentation**
+
+## 6.6 Prediction History
+
+The application successfully saved and retrieved prediction records from Supabase. During testing, 13 prediction records were available in the history response.
+
+**Insert Screenshot 06 – Prediction History**
+
+# CHAPTER 7: ADVANTAGES AND LIMITATIONS
+
+## 7.1 Advantages
+
+- User-friendly interface.
+- Automated image-based screening.
+- Fast API-based communication.
+- Database-backed prediction history.
+- Modular frontend and backend architecture.
+- Support for multiple configured disease classes.
+
+## 7.2 Limitations
+
+- Prediction quality depends on the AI model and input image quality.
+- Model accuracy has not yet been independently validated.
+- The application is designed specifically for tomato leaf images.
+- The displayed prediction should be confirmed by an agricultural expert before taking important crop-management decisions.
+- Internet access may be required for hosted database services.
+
+# CHAPTER 8: FUTURE ENHANCEMENTS
+
+The project can be improved in the following ways:
+
+- Validate model performance using a separate test dataset.
+- Improve prediction reliability.
+- Add more plant disease categories.
+- Provide multilingual support.
+- Add weather-based agricultural recommendations.
+- Develop a mobile application.
+- Add downloadable prediction reports.
+- Introduce secure user authentication.
+
+# CHAPTER 9: CONCLUSION
+
+The Tomato AI Disease Detection Platform demonstrates the integration of artificial intelligence, web development and cloud database technologies for tomato leaf disease screening.
+
+The application successfully connects a React frontend with a FastAPI backend and an ONNX-based model. It also integrates Supabase PostgreSQL to store and retrieve prediction history.
+
+The developed system provides an accessible interface for uploading leaf images, viewing disease predictions and accessing basic disease information.
+
+Although further model validation is required to establish prediction accuracy, the project demonstrates a practical application of AI technology in agriculture.
+
+# REFERENCES
+
+1. FastAPI Documentation – https://fastapi.tiangolo.com/
+2. React Documentation – https://react.dev/
+3. Vite Documentation – https://vite.dev/
+4. ONNX Runtime Documentation – https://onnxruntime.ai/docs/
+5. Supabase Documentation – https://supabase.com/docs
+6. PostgreSQL Documentation – https://www.postgresql.org/docs/
+
+# APPENDIX
+
+## Project Folder Structure
+
+Tomato_AI_Project_Final/
+
+- Screenshots/
+- Project_Report/
+- Source_Code/
+  - frontend/
+  - backend/
+  - README.md
+
+**Note:** The complete source code is provided separately in the Source_Code folder.
