@@ -11,17 +11,21 @@ from PIL import Image, UnidentifiedImageError
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.database import get_supabase_client
+from app.database import (
+    get_supabase_client,
+    save_prediction,
+    get_prediction_history as fetch_prediction_history
+)
 
 
-# ==================================================
+# ==========================================
 # APPLICATION CONFIGURATION
-# ==================================================
+# ==========================================
 
 app = FastAPI(
     title="Tomato AI Disease Detection Platform",
     description="AI-powered tomato leaf disease detection",
-    version="1.0.0"
+    version="1.1.0"
 )
 
 app.add_middleware(
@@ -40,9 +44,9 @@ app.add_middleware(
 )
 
 
-# ==================================================
+# ==========================================
 # MODEL CONFIGURATION
-# ==================================================
+# ==========================================
 
 BASE_DIR = os.path.dirname(
     os.path.dirname(os.path.abspath(__file__))
@@ -76,9 +80,9 @@ ALLOWED_TYPES = [
 ]
 
 
-# ==================================================
+# ==========================================
 # LOAD AI MODEL
-# ==================================================
+# ==========================================
 
 try:
     session = ort.InferenceSession(
@@ -97,37 +101,29 @@ except Exception as error:
     print("MODEL LOADING ERROR:", repr(error))
 
 
-# ==================================================
+# ==========================================
 # SUPABASE CLIENT
-# ==================================================
+# ==========================================
 
 def get_database():
 
     try:
-        client = get_supabase_client()
-
-        if client is None:
-            raise RuntimeError("Supabase client is unavailable")
-
-        return client
+        return get_supabase_client()
 
     except Exception as error:
 
-        print("\n================================")
-        print("SUPABASE CONNECTION ERROR")
-        print("================================")
-        print(type(error).__name__, str(error))
+        print("SUPABASE CONNECTION ERROR:", str(error))
         traceback.print_exc()
 
         raise HTTPException(
             status_code=503,
-            detail="Supabase client initialization failed. Check backend terminal."
+            detail="Supabase connection failed."
         )
 
 
-# ==================================================
+# ==========================================
 # IMAGE PROCESSING
-# ==================================================
+# ==========================================
 
 async def read_image(file: UploadFile):
 
@@ -165,9 +161,9 @@ async def read_image(file: UploadFile):
         )
 
 
-# ==================================================
+# ==========================================
 # AI PREDICTION
-# ==================================================
+# ==========================================
 
 def predict_disease(image):
 
@@ -205,9 +201,9 @@ def predict_disease(image):
     return disease, round(confidence, 2)
 
 
-# ==================================================
+# ==========================================
 # HOME
-# ==================================================
+# ==========================================
 
 @app.get("/")
 def home():
@@ -218,9 +214,9 @@ def home():
     }
 
 
-# ==================================================
+# ==========================================
 # HEALTH CHECK
-# ==================================================
+# ==========================================
 
 @app.get("/health")
 def health():
@@ -232,16 +228,14 @@ def health():
     }
 
 
-# ==================================================
-# SUPABASE CONNECTION TEST
-# ==================================================
+# ==========================================
+# DATABASE CONNECTION TEST
+# ==========================================
 
 @app.get("/api/database-test")
 def database_test():
 
     try:
-
-        print("\nTesting Supabase database connection...")
 
         supabase = get_database()
 
@@ -253,15 +247,11 @@ def database_test():
             .execute()
         )
 
-        rows = response.data or []
-
-        print("SUPABASE DATABASE TEST SUCCESSFUL")
-
         return {
             "success": True,
             "message": "Supabase database connection successful.",
             "table_accessible": True,
-            "rows_found": len(rows)
+            "rows_found": len(response.data or [])
         }
 
     except HTTPException:
@@ -269,25 +259,18 @@ def database_test():
 
     except Exception as error:
 
-        print("\n================================")
-        print("SUPABASE DATABASE TEST FAILED")
-        print("================================")
-        print("Error type:", type(error).__name__)
-        print("Error message:", str(error))
+        print("DATABASE TEST ERROR:", str(error))
         traceback.print_exc()
 
         raise HTTPException(
             status_code=500,
-            detail=(
-                f"Database test failed: "
-                f"{type(error).__name__}: {str(error)}"
-            )
+            detail="Database test failed."
         )
 
 
-# ==================================================
-# PREDICT AND SAVE HISTORY
-# ==================================================
+# ==========================================
+# PREDICT AND SAVE
+# ==========================================
 
 @app.post("/api/predict")
 async def predict(file: UploadFile = File(...)):
@@ -297,51 +280,28 @@ async def predict(file: UploadFile = File(...)):
     disease, confidence = predict_disease(image)
 
     history_saved = False
-
-    history_message = (
-        "Prediction completed, but history could not be saved."
-    )
+    history_message = "Prediction completed, but history could not be saved."
 
     try:
 
-        supabase = get_database()
-
-        response = (
-            supabase
-            .table("predictions")
-            .insert({
-                "disease": disease,
-                "confidence": confidence,
-                "image_url": None
-            })
-            .execute()
+        saved_record = save_prediction(
+            disease=disease,
+            confidence=confidence,
+            image_url=None
         )
 
-        if response.data:
-
+        if saved_record:
             history_saved = True
-
             history_message = "Prediction saved successfully."
 
-            print("PREDICTION SAVED TO SUPABASE")
-
-        else:
-
-            print("SUPABASE INSERT RETURNED NO DATA")
+        print("PREDICTION SAVED TO SUPABASE")
 
     except Exception as error:
 
-        print("\n================================")
-        print("SUPABASE PREDICTION SAVE ERROR")
-        print("================================")
-        print("Error type:", type(error).__name__)
-        print("Error message:", str(error))
+        print("PREDICTION SAVE ERROR:", str(error))
         traceback.print_exc()
 
-        history_message = (
-            "Prediction completed, but database save failed. "
-            "Check backend terminal."
-        )
+        history_message = "Prediction completed, but database save failed."
 
     return {
         "success": True,
@@ -353,9 +313,9 @@ async def predict(file: UploadFile = File(...)):
     }
 
 
-# ==================================================
+# ==========================================
 # UPLOAD IMAGE TO SUPABASE STORAGE
-# ==================================================
+# ==========================================
 
 @app.post("/api/upload-image")
 async def upload_image(file: UploadFile = File(...)):
@@ -403,10 +363,7 @@ async def upload_image(file: UploadFile = File(...)):
 
     except Exception as error:
 
-        print("\n================================")
-        print("IMAGE UPLOAD ERROR")
-        print("================================")
-        print(type(error).__name__, str(error))
+        print("IMAGE UPLOAD ERROR:", str(error))
         traceback.print_exc()
 
         raise HTTPException(
@@ -415,43 +372,26 @@ async def upload_image(file: UploadFile = File(...)):
         )
 
 
-# ==================================================
+# ==========================================
 # GET PREDICTION HISTORY
-# ==================================================
+# ==========================================
 
 @app.get("/api/history")
 def get_prediction_history():
 
     try:
 
-        supabase = get_database()
-
-        response = (
-            supabase
-            .table("predictions")
-            .select("*")
-            .order("created_at", desc=True)
-            .limit(50)
-            .execute()
-        )
-
-        history = response.data or []
+        history = fetch_prediction_history()
 
         return {
             "success": True,
             "total": len(history),
-            "history": history
+            "history": history[:50]
         }
-
-    except HTTPException:
-        raise
 
     except Exception as error:
 
-        print("\n================================")
-        print("HISTORY RETRIEVAL ERROR")
-        print("================================")
-        print(type(error).__name__, str(error))
+        print("HISTORY RETRIEVAL ERROR:", str(error))
         traceback.print_exc()
 
         raise HTTPException(
