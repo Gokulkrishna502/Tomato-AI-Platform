@@ -94,7 +94,7 @@ except Exception as error:
     session = None
     input_name = None
 
-    print("MODEL LOADING ERROR:", error)
+    print("MODEL LOADING ERROR:", repr(error))
 
 
 # ==================================================
@@ -113,12 +113,15 @@ def get_database():
 
     except Exception as error:
 
-        print("SUPABASE CONNECTION ERROR:")
+        print("\n================================")
+        print("SUPABASE CONNECTION ERROR")
+        print("================================")
+        print(type(error).__name__, str(error))
         traceback.print_exc()
 
         raise HTTPException(
             status_code=503,
-            detail="Supabase database connection failed."
+            detail="Supabase client initialization failed. Check backend terminal."
         )
 
 
@@ -129,7 +132,6 @@ def get_database():
 async def read_image(file: UploadFile):
 
     if file.content_type not in ALLOWED_TYPES:
-
         raise HTTPException(
             status_code=400,
             detail="Only JPEG, PNG and WEBP images are supported."
@@ -138,21 +140,18 @@ async def read_image(file: UploadFile):
     contents = await file.read()
 
     if not contents:
-
         raise HTTPException(
             status_code=400,
             detail="Uploaded image is empty."
         )
 
     if len(contents) > MAX_FILE_SIZE:
-
         raise HTTPException(
             status_code=400,
             detail="Image size must be less than 5 MB."
         )
 
     try:
-
         image = Image.open(BytesIO(contents))
         image = image.convert("RGB")
         image = image.resize((224, 224))
@@ -160,7 +159,6 @@ async def read_image(file: UploadFile):
         return image
 
     except (UnidentifiedImageError, OSError):
-
         raise HTTPException(
             status_code=400,
             detail="Invalid image file."
@@ -174,7 +172,6 @@ async def read_image(file: UploadFile):
 def predict_disease(image):
 
     if session is None:
-
         raise HTTPException(
             status_code=503,
             detail="AI model is not loaded."
@@ -244,6 +241,8 @@ def database_test():
 
     try:
 
+        print("\nTesting Supabase database connection...")
+
         supabase = get_database()
 
         response = (
@@ -254,11 +253,15 @@ def database_test():
             .execute()
         )
 
+        rows = response.data or []
+
+        print("SUPABASE DATABASE TEST SUCCESSFUL")
+
         return {
             "success": True,
             "message": "Supabase database connection successful.",
             "table_accessible": True,
-            "rows_found": len(response.data)
+            "rows_found": len(rows)
         }
 
     except HTTPException:
@@ -266,12 +269,19 @@ def database_test():
 
     except Exception as error:
 
-        print("DATABASE TEST ERROR:")
+        print("\n================================")
+        print("SUPABASE DATABASE TEST FAILED")
+        print("================================")
+        print("Error type:", type(error).__name__)
+        print("Error message:", str(error))
         traceback.print_exc()
 
         raise HTTPException(
             status_code=500,
-            detail="Database test failed. Check backend terminal."
+            detail=(
+                f"Database test failed: "
+                f"{type(error).__name__}: {str(error)}"
+            )
         )
 
 
@@ -294,10 +304,7 @@ async def predict(file: UploadFile = File(...)):
 
     try:
 
-        supabase = get_supabase_client()
-
-        if supabase is None:
-            raise RuntimeError("Supabase client is unavailable")
+        supabase = get_database()
 
         response = (
             supabase
@@ -314,9 +321,9 @@ async def predict(file: UploadFile = File(...)):
 
             history_saved = True
 
-            history_message = (
-                "Prediction saved successfully."
-            )
+            history_message = "Prediction saved successfully."
+
+            print("PREDICTION SAVED TO SUPABASE")
 
         else:
 
@@ -327,7 +334,8 @@ async def predict(file: UploadFile = File(...)):
         print("\n================================")
         print("SUPABASE PREDICTION SAVE ERROR")
         print("================================")
-
+        print("Error type:", type(error).__name__)
+        print("Error message:", str(error))
         traceback.print_exc()
 
         history_message = (
@@ -393,14 +401,17 @@ async def upload_image(file: UploadFile = File(...)):
     except HTTPException:
         raise
 
-    except Exception:
+    except Exception as error:
 
-        print("IMAGE UPLOAD ERROR:")
+        print("\n================================")
+        print("IMAGE UPLOAD ERROR")
+        print("================================")
+        print(type(error).__name__, str(error))
         traceback.print_exc()
 
         raise HTTPException(
             status_code=500,
-            detail="Image upload failed."
+            detail="Image upload failed. Check backend terminal."
         )
 
 
@@ -424,18 +435,23 @@ def get_prediction_history():
             .execute()
         )
 
+        history = response.data or []
+
         return {
             "success": True,
-            "total": len(response.data),
-            "history": response.data
+            "total": len(history),
+            "history": history
         }
 
     except HTTPException:
         raise
 
-    except Exception:
+    except Exception as error:
 
-        print("HISTORY RETRIEVAL ERROR:")
+        print("\n================================")
+        print("HISTORY RETRIEVAL ERROR")
+        print("================================")
+        print(type(error).__name__, str(error))
         traceback.print_exc()
 
         raise HTTPException(
