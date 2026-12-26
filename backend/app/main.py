@@ -1,8 +1,6 @@
 
 import os
-import uuid
-from io import BytesIO
-
+import io
 import numpy as np
 import onnxruntime as ort
 
@@ -10,19 +8,20 @@ from PIL import Image
 from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.database import (
-    get_supabase_client,
-    save_prediction,
-    get_prediction_history as fetch_prediction_history
-)
+from app.database import save_prediction, get_prediction_history
+
+
+# --------------------------------
+# APPLICATION SETUP
+# --------------------------------
 
 app = FastAPI(
-    title="Tomato AI Platform",
-    description="AI-powered Tomato Disease Detection",
+    title="Tomato AI Disease Detection API",
+    description="AI-powered tomato leaf disease detection platform",
     version="1.0.0"
 )
 
-# CORS configuration
+# CORS CONFIGURATION
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -30,20 +29,29 @@ app.add_middleware(
         "http://localhost:5174",
         "http://localhost:5175",
         "http://localhost:5176",
+        "http://localhost:5177",
+        "http://localhost:5178",
         "http://127.0.0.1:5173",
         "http://127.0.0.1:5174",
         "http://127.0.0.1:5175",
         "http://127.0.0.1:5176",
+        "http://127.0.0.1:5177",
+        "http://127.0.0.1:5178",
     ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Model configuration
+
+# --------------------------------
+# ONNX MODEL CONFIGURATION
+# --------------------------------
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
 MODEL_PATH = os.path.join(
-    os.path.dirname(__file__),
-    "..",
+    BASE_DIR,
     "tomato_disease_model.onnx"
 )
 
@@ -60,33 +68,34 @@ CLASS_NAMES = [
     "Tomato_healthy"
 ]
 
-# Load ONNX model
 try:
     session = ort.InferenceSession(
         MODEL_PATH,
         providers=["CPUExecutionProvider"]
     )
 
-    model_input = session.get_inputs()[0]
-    input_name = model_input.name
-    input_shape = model_input.shape
+    input_name = session.get_inputs()[0].name
+    input_shape = session.get_inputs()[0].shape
 
     print("Tomato AI model loaded successfully!")
     print("Model input shape:", input_shape)
 
-except Exception as error:
+except Exception as e:
     session = None
     input_name = None
     input_shape = None
-    print("Model loading error:", error)
+    print("Model loading error:", str(e))
 
 
-# Image preprocessing
-def read_image(image_bytes):
+# --------------------------------
+# IMAGE PREPROCESSING
+# --------------------------------
+
+def preprocess_image(image_bytes):
 
     try:
         image = Image.open(
-            BytesIO(image_bytes)
+            io.BytesIO(image_bytes)
         ).convert("RGB")
 
         image = image.resize((224, 224))
@@ -94,87 +103,86 @@ def read_image(image_bytes):
         image_array = np.asarray(
             image,
             dtype=np.float32
-        ) / 255.0
+        )
 
-        # Automatically detect model input format
-        if len(input_shape) == 4 and input_shape[-1] == 3:
-            # NHWC: Batch, Height, Width, Channels
-            image_array = np.expand_dims(
-                image_array,
-                axis=0
-            )
+        image_array = image_array / 255.0
 
-        elif len(input_shape) == 4 and input_shape[1] == 3:
-            # NCHW: Batch, Channels, Height, Width
-            image_array = np.transpose(
-                image_array,
-                (2, 0, 1)
-            )
+        if input_shape and len(input_shape) == 4:
 
-            image_array = np.expand_dims(
-                image_array,
-                axis=0
-            )
+            if input_shape[-1] == 3:
+                image_array = np.expand_dims(
+                    image_array,
+                    axis=0
+                )
 
-        else:
-            raise ValueError(
-                f"Unsupported model input shape: {input_shape}"
-            )
+            elif input_shape[1] == 3:
+                image_array = np.transpose(
+                    image_array,
+                    (2, 0, 1)
+                )
 
-        return image_array.astype(np.float32)
+                image_array = np.expand_dims(
+                    image_array,
+                    axis=0
+                )
 
-    except HTTPException:
-        raise
+        return image_array
 
-    except Exception as error:
+    except Exception as e:
         raise HTTPException(
             status_code=400,
-            detail=f"Image preprocessing failed: {str(error)}"
+            detail=f"Image processing failed: {str(e)}"
         )
 
 
-# Health endpoint
-@app.get("/health")
-def health_check():
+# --------------------------------
+# HEALTH CHECK
+# --------------------------------
 
+@app.get("/")
+def root():
     return {
         "success": True,
-        "status": "Backend is running",
-        "model_loaded": session is not None,
-        "model_input_shape": str(input_shape)
+        "message": "Tomato AI Disease Detection API is running"
     }
 
 
-# Database test
+@app.get("/health")
+def health():
+    return {
+        "success": True,
+        "model_loaded": session is not None,
+        "message": "Backend is healthy"
+    }
+
+
+# --------------------------------
+# DATABASE TEST
+# --------------------------------
+
 @app.get("/api/database-test")
 def database_test():
 
     try:
-        supabase = get_supabase_client()
-
-        response = (
-            supabase
-            .table("predictions")
-            .select("*")
-            .limit(1)
-            .execute()
-        )
+        history = get_prediction_history()
 
         return {
             "success": True,
-            "message": "Supabase database connection successful.",
-            "table_accessible": True,
-            "rows_found": len(response.data)
+            "message": "Database connected successfully",
+            "total_records": len(history)
         }
 
-    except Exception as error:
+    except Exception as e:
         raise HTTPException(
             status_code=500,
-            detail=str(error)
+            detail=str(e)
         )
 
 
-# Tomato disease prediction
+# --------------------------------
+# TOMATO DISEASE PREDICTION
+# --------------------------------
+
 @app.post("/api/predict")
 async def predict_disease(
     file: UploadFile = File(...)
@@ -183,30 +191,27 @@ async def predict_disease(
     if session is None:
         raise HTTPException(
             status_code=500,
-            detail="AI model is not loaded."
+            detail="AI model is not loaded"
         )
 
-    if file.content_type not in [
-        "image/jpeg",
-        "image/png",
-        "image/webp"
-    ]:
+    if not file.content_type or not file.content_type.startswith("image/"):
         raise HTTPException(
             status_code=400,
-            detail="Only JPG, PNG and WEBP images are supported."
+            detail="Please upload a valid image"
         )
-
-    image_bytes = await file.read()
-
-    if len(image_bytes) > 5 * 1024 * 1024:
-        raise HTTPException(
-            status_code=400,
-            detail="Image size must be below 5 MB."
-        )
-
-    image_array = read_image(image_bytes)
 
     try:
+
+        image_bytes = await file.read()
+
+        if not image_bytes:
+            raise HTTPException(
+                status_code=400,
+                detail="Uploaded image is empty"
+            )
+
+        image_array = preprocess_image(image_bytes)
+
         outputs = session.run(
             None,
             {input_name: image_array}
@@ -217,12 +222,15 @@ async def predict_disease(
             dtype=np.float64
         )
 
-        # Convert logits into probabilities
-        probabilities = np.exp(
+        # Preserve the existing logits-to-probabilities approach.
+        # Verify the model's output format before changing this.
+        exp_values = np.exp(
             predictions - np.max(predictions)
         )
 
-        probabilities = probabilities / np.sum(probabilities)
+        probabilities = (
+            exp_values / np.sum(exp_values)
+        )
 
         predicted_index = int(
             np.argmax(probabilities)
@@ -234,8 +242,7 @@ async def predict_disease(
             probabilities[predicted_index] * 100
         )
 
-        # Save prediction to Supabase
-        save_prediction(
+        saved_data = save_prediction(
             disease=disease,
             confidence=confidence,
             image_url=None
@@ -246,23 +253,30 @@ async def predict_disease(
             "disease": disease,
             "confidence": round(confidence, 2),
             "message": "Tomato disease prediction completed.",
-            "history_saved": True,
+            "history_saved": bool(saved_data),
             "history_message": "Prediction saved successfully."
         }
 
-    except Exception as error:
+    except HTTPException:
+        raise
+
+    except Exception as e:
         raise HTTPException(
             status_code=500,
-            detail=f"Prediction failed: {str(error)}"
+            detail=f"Prediction failed: {str(e)}"
         )
 
 
-# Prediction history
+# --------------------------------
+# PREDICTION HISTORY
+# --------------------------------
+
 @app.get("/api/history")
 def prediction_history():
 
     try:
-        history = fetch_prediction_history()
+
+        history = get_prediction_history()
 
         return {
             "success": True,
@@ -270,70 +284,38 @@ def prediction_history():
             "history": history
         }
 
-    except Exception as error:
+    except Exception as e:
         raise HTTPException(
             status_code=500,
-            detail=str(error)
+            detail=f"Unable to retrieve history: {str(e)}"
         )
 
 
-# Upload image to Supabase Storage
+# --------------------------------
+# IMAGE UPLOAD ENDPOINT
+# --------------------------------
+
 @app.post("/api/upload-image")
 async def upload_image(
     file: UploadFile = File(...)
 ):
 
-    if file.content_type not in [
-        "image/jpeg",
-        "image/png",
-        "image/webp"
-    ]:
+    if not file.content_type or not file.content_type.startswith("image/"):
         raise HTTPException(
             status_code=400,
-            detail="Only JPG, PNG and WEBP images are supported."
+            detail="Please upload a valid image"
         )
 
     image_bytes = await file.read()
 
-    if len(image_bytes) > 5 * 1024 * 1024:
+    if not image_bytes:
         raise HTTPException(
             status_code=400,
-            detail="Image size must be below 5 MB."
+            detail="Uploaded image is empty"
         )
 
-    try:
-        supabase = get_supabase_client()
-
-        extension = {
-            "image/jpeg": "jpg",
-            "image/png": "png",
-            "image/webp": "webp"
-        }[file.content_type]
-
-        filename = f"{uuid.uuid4()}.{extension}"
-
-        supabase.storage.from_(
-            "tomato-images"
-        ).upload(
-            path=filename,
-            file=image_bytes,
-            file_options={
-                "content-type": file.content_type
-            }
-        )
-
-        image_url = supabase.storage.from_(
-            "tomato-images"
-        ).get_public_url(filename)
-
-        return {
-            "success": True,
-            "message": "Image uploaded successfully.",
-            "image_url": image_url
-        }
-
-    except Exception as error:
-        raise HTTPException(
-            status_code=500,
-            detail=str(error)
-        )
+    return {
+        "success": True,
+        "filename": file.filename,
+        "message": "Image received successfully"
+    }
