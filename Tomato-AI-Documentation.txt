@@ -1,0 +1,28 @@
+# TOMATO AI PLATFORM
+
+## Project Overview
+Tomato AI is an AI-powered agricultural platform designed to identify tomato leaf diseases using image classification.
+
+## Technology Stack
+- Frontend: React.js, Vite
+- Backend: Python, FastAPI
+- Database and Storage: Supabase
+- AI Framework: TensorFlow
+- Programming Language: Python
+
+## Main Features
+1. Tomato leaf image upload.
+2. Secure image storage.
+3. AI-based disease classification.
+4. Disease identification results.
+5. Disease prevention and treatment recommendations.
+
+## Project Objective
+To help farmers identify possible tomato leaf diseases early through image-based AI technology.
+
+## Current Development Status
+- Frontend created.
+- Backend API created.
+- Supabase storage connected.
+- Image upload tested successfully.
+- AI model training in progress.
