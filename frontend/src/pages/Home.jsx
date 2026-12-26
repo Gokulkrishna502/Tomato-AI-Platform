@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import diseaseInfo from "../data/diseaseInfo";
 
 const API_URL = "http://127.0.0.1:8000";
@@ -8,8 +8,39 @@ function Home() {
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState("");
   const [result, setResult] = useState(null);
+  const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(false);
   const [error, setError] = useState("");
+  const [historyError, setHistoryError] = useState("");
+
+  const formatDisease = (name) =>
+    name?.replace(/^Tomato_?/, "").replaceAll("_", " ").trim() || "Unknown";
+
+  // Fetch prediction history
+  const fetchHistory = useCallback(async () => {
+    setHistoryLoading(true);
+    setHistoryError("");
+
+    try {
+      const response = await fetch(`${API_URL}/api/history`);
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error("Unable to load prediction history.");
+      }
+
+      setHistory(data.history || []);
+    } catch (err) {
+      setHistoryError(err.message);
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchHistory();
+  }, [fetchHistory]);
 
   // Handle image selection
   const handleImageChange = (event) => {
@@ -33,15 +64,7 @@ function Home() {
     setError("");
   };
 
-  // Format disease name
-  const formatDisease = (name) => {
-    return name
-      ?.replace(/^Tomato_?/, "")
-      .replaceAll("_", " ")
-      .trim();
-  };
-
-  // Send image to FastAPI
+  // Predict disease
   const handlePredict = async () => {
     if (!file) {
       setError("Please select a tomato leaf image first.");
@@ -69,6 +92,9 @@ function Home() {
 
       setResult(data);
 
+      // Refresh history after successful prediction
+      await fetchHistory();
+
     } catch (err) {
       setError(err.message || "Unable to connect to the AI server.");
     } finally {
@@ -76,7 +102,6 @@ function Home() {
     }
   };
 
-  // Get information for predicted disease
   const selectedDisease = result
     ? diseaseInfo[result.disease]
     : null;
@@ -84,75 +109,63 @@ function Home() {
   return (
     <div style={styles.page}>
 
-      {/* Header */}
       <header style={styles.header}>
         <h1>🍅 Tomato AI Platform</h1>
         <p>AI-Powered Tomato Disease Detection</p>
       </header>
 
-      {/* Main Content */}
       <main style={styles.container}>
 
-        <h2>Tomato Leaf Disease Detection</h2>
+        <section style={styles.section}>
+          <h2>Tomato Leaf Disease Detection</h2>
 
-        <p>
-          Upload a tomato leaf image and let our
-          AI model analyze the image.
-        </p>
+          <p>
+            Upload a tomato leaf image and let our AI model
+            analyze the image.
+          </p>
 
-        {/* Image Upload */}
-        <div style={styles.uploadBox}>
-
-          <input
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            onChange={handleImageChange}
-          />
-
-          {preview && (
-            <img
-              src={preview}
-              alt="Selected tomato leaf"
-              style={styles.image}
+          <div style={styles.uploadBox}>
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={handleImageChange}
             />
+
+            {preview && (
+              <img
+                src={preview}
+                alt="Selected tomato leaf"
+                style={styles.image}
+              />
+            )}
+
+            <button
+              onClick={handlePredict}
+              disabled={loading || !file}
+              style={{
+                ...styles.button,
+                opacity: loading || !file ? 0.6 : 1,
+              }}
+            >
+              {loading ? "Analyzing..." : "Analyze Image"}
+            </button>
+          </div>
+
+          {loading && (
+            <p style={styles.info}>
+              AI is analyzing your tomato leaf image...
+            </p>
           )}
 
-          <button
-            onClick={handlePredict}
-            disabled={loading || !file}
-            style={{
-              ...styles.button,
-              opacity: loading || !file ? 0.6 : 1,
-            }}
-          >
-            {loading ? "Analyzing..." : "Analyze Image"}
-          </button>
+          {error && <div style={styles.error}>{error}</div>}
+        </section>
 
-        </div>
-
-        {/* Loading Message */}
-        {loading && (
-          <p style={styles.info}>
-            AI is analyzing your tomato leaf image...
-          </p>
-        )}
-
-        {/* Error Message */}
-        {error && (
-          <div style={styles.error}>
-            {error}
-          </div>
-        )}
-
-        {/* Prediction Result */}
         {result && (
-          <div style={styles.result}>
-
+          <section style={styles.result}>
             <h2>Prediction Result</h2>
 
             <h3 style={styles.diseaseName}>
-              {selectedDisease?.name ||
-                formatDisease(result.disease)}
+              {selectedDisease?.name || formatDisease(result.disease)}
             </h3>
 
             <p>
@@ -164,10 +177,8 @@ function Home() {
 
             <p>{result.message}</p>
 
-            {/* Disease Information */}
             {selectedDisease ? (
               <div style={styles.diseaseInfo}>
-
                 <h2>Disease Information</h2>
 
                 <div style={styles.infoCard}>
@@ -184,12 +195,10 @@ function Home() {
                   <h3>Prevention</h3>
                   <p>{selectedDisease.prevention}</p>
                 </div>
-
               </div>
             ) : (
               <p style={styles.note}>
-                Additional information is not available
-                for this prediction.
+                Additional information is not available.
               </p>
             )}
 
@@ -197,13 +206,74 @@ function Home() {
               AI prediction is an initial screening result,
               not a confirmed agricultural diagnosis.
             </p>
-
-          </div>
+          </section>
         )}
+
+        {/* Prediction History */}
+        <section style={styles.historySection}>
+          <div style={styles.historyHeader}>
+            <h2>📋 Prediction History</h2>
+
+            <button
+              onClick={fetchHistory}
+              disabled={historyLoading}
+              style={styles.refreshButton}
+            >
+              {historyLoading ? "Loading..." : "↻ Refresh"}
+            </button>
+          </div>
+
+          <p>
+            Total saved predictions: <strong>{history.length}</strong>
+          </p>
+
+          {historyError && (
+            <div style={styles.error}>{historyError}</div>
+          )}
+
+          {historyLoading && (
+            <p style={styles.info}>Loading prediction history...</p>
+          )}
+
+          {!historyLoading && history.length === 0 && !historyError && (
+            <p>No prediction history available yet.</p>
+          )}
+
+          {history.length > 0 && (
+            <div style={styles.tableWrapper}>
+              <table style={styles.table}>
+                <thead>
+                  <tr>
+                    <th style={styles.th}>ID</th>
+                    <th style={styles.th}>Disease</th>
+                    <th style={styles.th}>Confidence</th>
+                    <th style={styles.th}>Date</th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {history.map((item) => (
+                    <tr key={item.id}>
+                      <td style={styles.td}>{item.id}</td>
+                      <td style={styles.td}>
+                        {formatDisease(item.disease)}
+                      </td>
+                      <td style={styles.td}>
+                        {Number(item.confidence).toFixed(2)}%
+                      </td>
+                      <td style={styles.td}>
+                        {new Date(item.created_at).toLocaleString()}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
 
       </main>
 
-      {/* Footer */}
       <footer style={styles.footer}>
         Tomato AI Platform | Powered by MobileNetV2
       </footer>
@@ -212,9 +282,7 @@ function Home() {
   );
 }
 
-// CSS Styles
 const styles = {
-
   page: {
     minHeight: "100vh",
     background: "#f0fdf4",
@@ -230,12 +298,16 @@ const styles = {
   },
 
   container: {
-    maxWidth: "700px",
-    margin: "40px auto",
+    maxWidth: "900px",
+    margin: "35px auto",
+    padding: "20px",
+  },
+
+  section: {
     padding: "25px",
     background: "white",
     borderRadius: "15px",
-    boxShadow: "0 4px 15px rgba(0,0,0,0.1)",
+    boxShadow: "0 4px 15px rgba(0,0,0,0.08)",
     textAlign: "center",
   },
 
@@ -269,9 +341,10 @@ const styles = {
 
   result: {
     marginTop: "25px",
-    padding: "20px",
+    padding: "25px",
     background: "#dcfce7",
     borderRadius: "12px",
+    textAlign: "center",
   },
 
   diseaseName: {
@@ -285,11 +358,61 @@ const styles = {
   },
 
   infoCard: {
-    background: "#ffffff",
+    background: "white",
     padding: "15px",
     marginTop: "12px",
     borderRadius: "10px",
     borderLeft: "4px solid #16a34a",
+  },
+
+  historySection: {
+    marginTop: "30px",
+    padding: "25px",
+    background: "white",
+    borderRadius: "15px",
+    boxShadow: "0 4px 15px rgba(0,0,0,0.08)",
+  },
+
+  historyHeader: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: "10px",
+  },
+
+  refreshButton: {
+    background: "#166534",
+    color: "white",
+    border: "none",
+    padding: "10px 16px",
+    borderRadius: "7px",
+    cursor: "pointer",
+  },
+
+  tableWrapper: {
+    width: "100%",
+    overflowX: "auto",
+    marginTop: "20px",
+  },
+
+  table: {
+    width: "100%",
+    borderCollapse: "collapse",
+    textAlign: "left",
+    fontSize: "14px",
+  },
+
+  th: {
+    background: "#166534",
+    color: "white",
+    padding: "12px",
+    whiteSpace: "nowrap",
+  },
+
+  td: {
+    padding: "12px",
+    borderBottom: "1px solid #dcfce7",
   },
 
   error: {
@@ -316,7 +439,6 @@ const styles = {
     padding: "20px",
     color: "#166534",
   },
-
 };
 
 export default Home;
