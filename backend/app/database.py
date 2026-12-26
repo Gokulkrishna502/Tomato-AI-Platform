@@ -4,15 +4,15 @@ from app.config import SUPABASE_SECRET_KEY, SUPABASE_URL
 
 
 def get_supabase_client() -> Client:
-    """Create a Supabase client."""
+    """Create Supabase database connection."""
 
     if not SUPABASE_URL or not SUPABASE_SECRET_KEY:
-        raise RuntimeError(
-            "Supabase configuration is missing. "
-            "Check backend/supa.env."
-        )
+        raise RuntimeError("Supabase credentials are missing.")
 
-    return create_client(SUPABASE_URL, SUPABASE_SECRET_KEY)
+    return create_client(
+        SUPABASE_URL,
+        SUPABASE_SECRET_KEY
+    )
 
 
 def save_prediction(
@@ -20,32 +20,37 @@ def save_prediction(
     confidence: float,
     image_url: str = None
 ):
-    """Save tomato disease prediction to Supabase."""
+    """Save AI prediction into Supabase."""
 
-    try:
-        supabase = get_supabase_client()
+    supabase = get_supabase_client()
 
-        prediction_data = {
-            "disease": disease,
-            "confidence": float(confidence),
-            "image_url": image_url
-        }
+    prediction_data = {
+        "disease": disease,
+        "confidence": float(confidence),
+        "image_url": image_url
+    }
 
-        response = (
-            supabase
-            .table("predictions")
-            .insert(prediction_data)
-            .execute()
-        )
+    response = (
+        supabase
+        .table("predictions")
+        .insert(prediction_data)
+        .execute()
+    )
 
-        return {
-            "success": True,
-            "message": "Prediction saved successfully.",
-            "data": response.data
-        }
+    return response.data
 
-    except Exception as error:
-        return {
-            "success": False,
-            "message": str(error)
-        }
+
+def get_prediction_history():
+    """Retrieve previous predictions."""
+
+    supabase = get_supabase_client()
+
+    response = (
+        supabase
+        .table("predictions")
+        .select("*")
+        .order("created_at", desc=True)
+        .execute()
+    )
+
+    return response.data
