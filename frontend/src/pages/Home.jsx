@@ -1,5 +1,6 @@
 
 import { useState } from "react";
+import diseaseInfo from "../data/diseaseInfo";
 
 const API_URL = "http://127.0.0.1:8000";
 
@@ -10,10 +11,21 @@ function Home() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  // Handle image selection
   const handleImageChange = (event) => {
     const selectedFile = event.target.files[0];
 
     if (!selectedFile) return;
+
+    if (!["image/jpeg", "image/png", "image/webp"].includes(selectedFile.type)) {
+      setError("Please select a JPG, PNG or WEBP image.");
+      return;
+    }
+
+    if (selectedFile.size > 5 * 1024 * 1024) {
+      setError("Image size must be below 5 MB.");
+      return;
+    }
 
     setFile(selectedFile);
     setPreview(URL.createObjectURL(selectedFile));
@@ -21,6 +33,15 @@ function Home() {
     setError("");
   };
 
+  // Format disease name
+  const formatDisease = (name) => {
+    return name
+      ?.replace(/^Tomato_?/, "")
+      .replaceAll("_", " ")
+      .trim();
+  };
+
+  // Send image to FastAPI
   const handlePredict = async () => {
     if (!file) {
       setError("Please select a tomato leaf image first.");
@@ -47,38 +68,41 @@ function Home() {
       }
 
       setResult(data);
+
     } catch (err) {
-      setError(
-        err.message || "Unable to connect to the AI server."
-      );
+      setError(err.message || "Unable to connect to the AI server.");
     } finally {
       setLoading(false);
     }
   };
 
-  const formatDisease = (name) => {
-    return name
-      ?.replace(/^Tomato_?/, "")
-      .replaceAll("_", " ")
-      .trim();
-  };
+  // Get information for predicted disease
+  const selectedDisease = result
+    ? diseaseInfo[result.disease]
+    : null;
 
   return (
     <div style={styles.page}>
+
+      {/* Header */}
       <header style={styles.header}>
         <h1>🍅 Tomato AI Platform</h1>
         <p>AI-Powered Tomato Disease Detection</p>
       </header>
 
+      {/* Main Content */}
       <main style={styles.container}>
+
         <h2>Tomato Leaf Disease Detection</h2>
 
         <p>
-          Upload a tomato leaf image and let our AI model
-          analyze the image.
+          Upload a tomato leaf image and let our
+          AI model analyze the image.
         </p>
 
+        {/* Image Upload */}
         <div style={styles.uploadBox}>
+
           <input
             type="file"
             accept="image/jpeg,image/png,image/webp"
@@ -96,29 +120,40 @@ function Home() {
           <button
             onClick={handlePredict}
             disabled={loading || !file}
-            style={styles.button}
+            style={{
+              ...styles.button,
+              opacity: loading || !file ? 0.6 : 1,
+            }}
           >
             {loading ? "Analyzing..." : "Analyze Image"}
           </button>
+
         </div>
 
+        {/* Loading Message */}
         {loading && (
           <p style={styles.info}>
             AI is analyzing your tomato leaf image...
           </p>
         )}
 
+        {/* Error Message */}
         {error && (
           <div style={styles.error}>
             {error}
           </div>
         )}
 
+        {/* Prediction Result */}
         {result && (
           <div style={styles.result}>
+
             <h2>Prediction Result</h2>
 
-            <h3>{formatDisease(result.disease)}</h3>
+            <h3 style={styles.diseaseName}>
+              {selectedDisease?.name ||
+                formatDisease(result.disease)}
+            </h3>
 
             <p>
               Confidence Score:{" "}
@@ -129,22 +164,57 @@ function Home() {
 
             <p>{result.message}</p>
 
+            {/* Disease Information */}
+            {selectedDisease ? (
+              <div style={styles.diseaseInfo}>
+
+                <h2>Disease Information</h2>
+
+                <div style={styles.infoCard}>
+                  <h3>Description</h3>
+                  <p>{selectedDisease.description}</p>
+                </div>
+
+                <div style={styles.infoCard}>
+                  <h3>Symptoms</h3>
+                  <p>{selectedDisease.symptoms}</p>
+                </div>
+
+                <div style={styles.infoCard}>
+                  <h3>Prevention</h3>
+                  <p>{selectedDisease.prevention}</p>
+                </div>
+
+              </div>
+            ) : (
+              <p style={styles.note}>
+                Additional information is not available
+                for this prediction.
+              </p>
+            )}
+
             <p style={styles.note}>
               AI prediction is an initial screening result,
               not a confirmed agricultural diagnosis.
             </p>
+
           </div>
         )}
+
       </main>
 
+      {/* Footer */}
       <footer style={styles.footer}>
         Tomato AI Platform | Powered by MobileNetV2
       </footer>
+
     </div>
   );
 }
 
+// CSS Styles
 const styles = {
+
   page: {
     minHeight: "100vh",
     background: "#f0fdf4",
@@ -160,7 +230,7 @@ const styles = {
   },
 
   container: {
-    maxWidth: "650px",
+    maxWidth: "700px",
     margin: "40px auto",
     padding: "25px",
     background: "white",
@@ -204,6 +274,24 @@ const styles = {
     borderRadius: "12px",
   },
 
+  diseaseName: {
+    color: "#166534",
+    fontSize: "24px",
+  },
+
+  diseaseInfo: {
+    marginTop: "25px",
+    textAlign: "left",
+  },
+
+  infoCard: {
+    background: "#ffffff",
+    padding: "15px",
+    marginTop: "12px",
+    borderRadius: "10px",
+    borderLeft: "4px solid #16a34a",
+  },
+
   error: {
     marginTop: "20px",
     padding: "15px",
@@ -220,6 +308,7 @@ const styles = {
   note: {
     fontSize: "13px",
     color: "#475569",
+    marginTop: "20px",
   },
 
   footer: {
@@ -227,6 +316,7 @@ const styles = {
     padding: "20px",
     color: "#166534",
   },
+
 };
 
 export default Home;
