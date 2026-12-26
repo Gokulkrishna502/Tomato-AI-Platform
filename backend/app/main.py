@@ -66,12 +66,18 @@ try:
         MODEL_PATH,
         providers=["CPUExecutionProvider"]
     )
-    input_name = session.get_inputs()[0].name
+
+    model_input = session.get_inputs()[0]
+    input_name = model_input.name
+    input_shape = model_input.shape
+
     print("Tomato AI model loaded successfully!")
+    print("Model input shape:", input_shape)
 
 except Exception as error:
     session = None
     input_name = None
+    input_shape = None
     print("Model loading error:", error)
 
 
@@ -90,22 +96,40 @@ def read_image(image_bytes):
             dtype=np.float32
         ) / 255.0
 
-        image_array = np.transpose(
-            image_array,
-            (2, 0, 1)
-        )
+        # Automatically detect model input format
+        if len(input_shape) == 4 and input_shape[-1] == 3:
+            # NHWC: Batch, Height, Width, Channels
+            image_array = np.expand_dims(
+                image_array,
+                axis=0
+            )
 
-        image_array = np.expand_dims(
-            image_array,
-            axis=0
-        )
+        elif len(input_shape) == 4 and input_shape[1] == 3:
+            # NCHW: Batch, Channels, Height, Width
+            image_array = np.transpose(
+                image_array,
+                (2, 0, 1)
+            )
 
-        return image_array
+            image_array = np.expand_dims(
+                image_array,
+                axis=0
+            )
 
-    except Exception:
+        else:
+            raise ValueError(
+                f"Unsupported model input shape: {input_shape}"
+            )
+
+        return image_array.astype(np.float32)
+
+    except HTTPException:
+        raise
+
+    except Exception as error:
         raise HTTPException(
             status_code=400,
-            detail="Invalid image file."
+            detail=f"Image preprocessing failed: {str(error)}"
         )
 
 
@@ -116,7 +140,8 @@ def health_check():
     return {
         "success": True,
         "status": "Backend is running",
-        "model_loaded": session is not None
+        "model_loaded": session is not None,
+        "model_input_shape": str(input_shape)
     }
 
 
@@ -143,7 +168,6 @@ def database_test():
         }
 
     except Exception as error:
-
         raise HTTPException(
             status_code=500,
             detail=str(error)
@@ -183,14 +207,17 @@ async def predict_disease(
     image_array = read_image(image_bytes)
 
     try:
-
         outputs = session.run(
             None,
             {input_name: image_array}
         )
 
-        predictions = outputs[0][0]
+        predictions = np.asarray(
+            outputs[0][0],
+            dtype=np.float64
+        )
 
+        # Convert logits into probabilities
         probabilities = np.exp(
             predictions - np.max(predictions)
         )
@@ -223,14 +250,10 @@ async def predict_disease(
             "history_message": "Prediction saved successfully."
         }
 
-    except HTTPException:
-        raise
-
     except Exception as error:
-
         raise HTTPException(
             status_code=500,
-            detail=str(error)
+            detail=f"Prediction failed: {str(error)}"
         )
 
 
@@ -239,7 +262,6 @@ async def predict_disease(
 def prediction_history():
 
     try:
-
         history = fetch_prediction_history()
 
         return {
@@ -249,7 +271,6 @@ def prediction_history():
         }
 
     except Exception as error:
-
         raise HTTPException(
             status_code=500,
             detail=str(error)
@@ -281,7 +302,6 @@ async def upload_image(
         )
 
     try:
-
         supabase = get_supabase_client()
 
         extension = {
@@ -292,23 +312,19 @@ async def upload_image(
 
         filename = f"{uuid.uuid4()}.{extension}"
 
-        response = (
-            supabase.storage
-            .from_("tomato-images")
-            .upload(
-                path=filename,
-                file=image_bytes,
-                file_options={
-                    "content-type": file.content_type
-                }
-            )
+        supabase.storage.from_(
+            "tomato-images"
+        ).upload(
+            path=filename,
+            file=image_bytes,
+            file_options={
+                "content-type": file.content_type
+            }
         )
 
-        image_url = (
-            supabase.storage
-            .from_("tomato-images")
-            .get_public_url(filename)
-        )
+        image_url = supabase.storage.from_(
+            "tomato-images"
+        ).get_public_url(filename)
 
         return {
             "success": True,
@@ -317,7 +333,6 @@ async def upload_image(
         }
 
     except Exception as error:
-
         raise HTTPException(
             status_code=500,
             detail=str(error)
