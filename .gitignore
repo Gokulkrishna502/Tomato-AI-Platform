@@ -1,12 +1,17 @@
+# Environment variables
+**/.env
+**/.env.*
+!**/.env.example
+**/supa.env
+
+# Python
 __pycache__/
-*.py[cod]
-.venv/
-venv/
-.env
-.env.*
-!.env.example
+*.pyc
+
+# Node
 node_modules/
-dist/
-.next/
+
+# Virtual environment
+venv/
+.venv/
 .vscode/
-backend/supa.env
